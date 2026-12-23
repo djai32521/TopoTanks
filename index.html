@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>토포탱크 — Google AI Studio(Gemini)로 만든 실제 지구 고도 단면 턴제 포격전 게임</title>
+<meta name="description" content="에베레스트·그랜드캐니언·한라산·백두산 등 실제 지형 고도 단면 위에서 각도와 힘을 맞춰 포를 쏘는 턴제 탱크 포격전. Gemini가 적 사령관이 되어 포격을 계산하고 도발하며, 전장 브리핑과 전투 리포트를 씁니다. 무료, 설치 없음, 한국어/영어.">
+<meta name="keywords" content="토포탱크, 탱크 게임, 포격 게임, 턴제 포격전, 고도 단면, 지형 게임, 웹 게임, Google AI Studio, Gemini API, AI 게임, artillery game, elevation profile">
+<link rel="canonical" href="https://djai32521.github.io/TopoTanks/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="토포탱크 — 실제 지구 고도 단면 위 턴제 포격전">
+<meta property="og:description" content="에베레스트부터 데스밸리까지, 진짜 지형 단면 위에서 Gemini 사령관과 포격 대결!">
+<meta property="og:url" content="https://djai32521.github.io/TopoTanks/">
+<meta property="og:image" content="https://djai32521.github.io/TopoTanks/og.png">
+<meta name="theme-color" content="#1d2b3a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛰️</text></svg>">
+<link rel="stylesheet" href="styles.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"토포탱크 (TopoTanks)","url":"https://djai32521.github.io/TopoTanks/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":["ko","en"],"genre":"Turn-based artillery","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"description":"실제 지구 고도 단면(내장 데이터) 위에서 펼치는 턴제 포격전. Google AI Studio의 Gemini API가 적 사령관·전장 브리핑·전투 리포트를 맡습니다."}
+</script>
+</head>
+<body>
+<canvas id="cv" aria-label="battlefield"></canvas>
+
+<header class="top">
+  <div class="brand"><span class="logo">⛰️</span><div><b data-i18n="appName">토포탱크</b><small data-i18n="tagline">실제 지구 고도 단면 위 턴제 포격전 · Gemini 사령관</small></div></div>
+  <div class="tools">
+    <span id="demoBadge" class="badge" hidden>DEMO</span>
+    <button id="soundBtn" class="ghost icon" aria-label="sound">🔊</button>
+    <button id="langBtn" class="ghost" aria-label="language">EN</button>
+    <button id="keyBtn" class="ghost" data-i18n="apiKey">API 키</button>
+  </div>
+</header>
+
+<div id="hud" class="hud" hidden>
+  <div class="bar">
+    <div class="side p0" id="side0"><div class="nm"><i></i><b id="nm0">나</b><small id="hpT0">100</small></div><div class="hp"><span id="hp0"></span></div></div>
+    <div class="mid">
+      <div class="turn" id="turnLbl">내 차례</div>
+      <div class="wind"><span data-i18n="wind">바람</span> <b id="windArrow">→</b> <b id="windVal">0</b></div>
+    </div>
+    <div class="side p1" id="side1"><div class="nm"><i></i><b id="nm1">Gemini</b><small id="hpT1">100</small></div><div class="hp"><span id="hp1"></span></div></div>
+  </div>
+  <div class="mapTag" id="mapTag"></div>
+  <aside class="radio" id="radio"><h4 data-i18n="radio">📻 무전 로그</h4><div id="log"></div></aside>
+  <div class="ctrl" id="ctrl">
+    <div class="weps" id="weps"></div>
+    <div class="dial"><span data-i18n="angle">각도</span><button class="sm" data-a="ang-">−</button><b id="angV">45°</b><button class="sm" data-a="ang+">+</button></div>
+    <div class="dial"><span data-i18n="power">힘</span><button class="sm" data-a="pow-">−</button><b id="powV">60</b><button class="sm" data-a="pow+">+</button></div>
+    <div class="dial fuel"><span data-i18n="fuel">연료</span><button class="sm" data-a="left">◀</button><div class="fbar"><span id="fuelV"></span></div><button class="sm" data-a="right">▶</button></div>
+    <button id="fireBtn" class="primary fire" data-i18n="fire">🔥 발사</button>
+  </div>
+  <div class="hint" id="hint" data-i18n="hint">←→ 각도 · ↑↓ 힘 · A/D 이동 · 1~4 포탄 · Space 발사 · 화면 드래그로 조준</div>
+  <div class="think" id="think" hidden><span class="dot"></span><span id="thinkT">Gemini 사령관이 계산 중…</span></div>
+</div>
+
+<section id="startScr" class="overlay">
+  <div class="panel">
+    <div class="kick" data-i18n="kick">AI STUDIO 게임 · 턴제 포격전</div>
+    <h1 data-i18n="heroTitle">진짜 지형 위에서<br><em>포탄을 날려라!</em></h1>
+    <p class="muted" data-i18n="heroSub">에베레스트, 그랜드캐니언, 한라산… 실제 지구 고도 단면이 전장이 됩니다. 각도와 힘, 바람을 계산해 적 탱크를 먼저 쓰러뜨리세요. 적 사령관은 Gemini입니다.</p>
+    <h3 class="lbl" data-i18n="pickMap">① 전장(고도 단면) 선택</h3>
+    <div class="maps" id="maps"></div>
+    <div class="brief card">
+      <div class="head"><h3 id="briefTitle" data-i18n="briefTitle">전장 브리핑</h3><span id="srcTag" class="tag"></span></div>
+      <p id="briefing" class="briefing"></p>
+      <p id="briefTip" class="tip"></p>
+      <button id="briefBtn" class="ghost sm2" data-i18n="genBrief">✨ Gemini 전장 브리핑</button>
+    </div>
+    <h3 class="lbl" data-i18n="pickMode">② 상대 선택</h3>
+    <div class="modes" id="modes">
+      <button data-m="gemini" class="mode on"><b data-i18n="mGemini">🤖 Gemini 사령관</b><small data-i18n="mGeminiS">AI가 직접 각도·힘·포탄 결정 (키 필요, 없으면 봇)</small></button>
+      <button data-m="bot" class="mode"><b data-i18n="mBot">🎯 로컬 봇</b><small data-i18n="mBotS">키 없이 바로 · 난이도 선택</small></button>
+      <button data-m="pvp" class="mode"><b data-i18n="mPvp">👥 같은 기기 2인</b><small data-i18n="mPvpS">번갈아 쏘기</small></button>
+    </div>
+    <div class="diff" id="diff"><span data-i18n="difficulty">난이도</span>
+      <button data-d="0" data-i18n="dEasy">쉬움</button><button data-d="1" class="on" data-i18n="dNormal">보통</button><button data-d="2" data-i18n="dHard">어려움</button>
+    </div>
+    <div class="row"><button id="startBtn" class="primary big" data-i18n="start">💥 전투 시작</button></div>
+    <ul class="howto">
+      <li data-i18n="how1">⌨️ ←→ 포신 각도 · ↑↓ 발사 힘</li>
+      <li data-i18n="how2">🚜 A/D 이동 (턴마다 연료 제한)</li>
+      <li data-i18n="how3">💣 1 기본탄 · 2 고폭탄 · 3 분열탄 · 4 흙폭탄</li>
+      <li data-i18n="how4">🌬️ 바람이 턴마다 바뀝니다 · 지형은 파괴돼요</li>
+    </ul>
+  </div>
+</section>
+
+<section id="endScr" class="overlay" hidden>
+  <div class="panel">
+    <div class="kick" id="endKick" data-i18n="battleOver">전투 종료!</div>
+    <h1 id="endTitle">승리!</h1>
+    <div class="kpis" id="endKpis"></div>
+    <div class="card report">
+      <div class="head"><h3 data-i18n="reportTitle">Gemini 종군 기자의 전투 리포트</h3><button id="reportBtn" class="primary sm" data-i18n="genReport">리포트 받기</button></div>
+      <div id="report" class="muted" data-i18n="reportEmpty">버튼을 누르면 Gemini가 이번 전투를 분석해 기사처럼 정리하고 다음 전투 팁을 알려 줍니다.</div>
+    </div>
+    <div class="row"><button id="againBtn" class="primary big" data-i18n="again">🔁 다시 전투</button><button id="menuBtn" class="ghost big" data-i18n="menu">🗺️ 전장 바꾸기</button></div>
+  </div>
+</section>
+
+<footer class="foot">
+  <span data-i18n="foot">API 키는 이 브라우저(localStorage)에만 저장되며 Google Gemini API 외 어디에도 전송되지 않습니다. 고도 단면은 실제 지형을 단순화한 근사값입니다.</span>
+  <a href="https://github.com/djai32521/TopoTanks" target="_blank" rel="noopener">GitHub</a>
+</footer>
+
+<dialog id="keyDlg">
+  <form method="dialog">
+    <h3 data-i18n="keyTitle">Gemini API 키 설정</h3>
+    <p class="muted" data-i18n="keyHelp">Google AI Studio(aistudio.google.com) → Get API key에서 무료로 발급받을 수 있습니다. 키가 없어도 로컬 봇과 2인 모드로 플레이할 수 있어요.</p>
+    <label>API Key<input id="keyIn" type="password" placeholder="AIza..." autocomplete="off"></label>
+    <label><span data-i18n="model">모델</span>
+      <select id="modelSel">
+        <option value="gemini-4-neon">gemini-4-neon — 기본 · 빠름</option>
+        <option value="gemini-4-carbon">gemini-4-carbon — 최고 성능</option>
+        <option value="gemini-helium">gemini-helium — 가벼움</option>
+        <option value="custom" data-i18n="customModel">직접 입력…</option>
+      </select>
+    </label>
+    <input id="modelCustom" placeholder="model name" hidden>
+    <div class="row end"><button value="cancel" class="ghost" data-i18n="cancel">취소</button><button id="keySave" value="ok" class="primary" data-i18n="save">저장</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+<div id="pop" class="pop"></div>
+<script src="i18n.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
